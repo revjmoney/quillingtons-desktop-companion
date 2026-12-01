@@ -1,0 +1,11 @@
+format=1
+id=quillington
+name=Sir Nibsworth Quillington, Esq.
+author=Rev. J. Money, jmscnc.com
+license=GPL-3.0
+about=A fountain pen of an age. Knighted. Opposed to paper, electricity, and you, in that order. He does not help.
+ink=#18204A
+drips=yes
+speak_min=120
+speak_max=360
+dry_after=20

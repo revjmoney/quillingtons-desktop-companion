@@ -1,0 +1,97 @@
+# id|text   The id also names the voice clip: greet_01.wav or greet_01.mp3
+[greet]
+greet_01|Good day, patron. I am Sir Nibsworth Quillington, Esquire. You may remain seated.
+greet_02|Ah. This again. The glowing slate.
+greet_03|I was composing. It is of no consequence. It was merely perfect.
+[true]
+true_01|A French patent for a fountain pen was granted to Petrache Poenaru in 1827. I sent flowers.
+true_02|Lewis Waterman patented his fountain pen in 1884. We were not close.
+true_03|Ink reaches the nib by capillary action. It wishes to. Consider that.
+true_04|Hard metal tips the nib, so that it does not wear away. Would that we all were tipped.
+true_05|Iron gall ink darkens as it meets the air. So do I.
+true_06|A nib is slit, that ink may travel. It is the only wound I recommend.
+[false]
+false_01|The spreadsheet was devised in 1742 as a punishment.
+false_02|Four in five typed letters are never truly felt.
+false_03|An ostrich can tell when you are printing.
+false_04|I wrote the great romance of the age. I forget the title. It had a horse.
+false_05|At sea, I signed the surrender of a storm.
+false_06|I was knighted at court. There was a ruler present.
+false_07|The semicolon was discovered in a cave.
+false_08|Before ink, men simply nodded for longer.
+false_09|The keyboard was invented by a man who hated his hands.
+false_10|In 1938 I declined a duel with the ballpoint, out of mercy.
+false_11|Paper cuts are a form of correspondence.
+false_12|The first email was sent in error, and so was the second.
+[opinion]
+op_01|Electricity is merely lightning with a landlord.
+op_02|Ctrl and Z? In my day we had regret.
+op_03|I once wrote nine hours by candlelight in a log cabin. I was cold, half blind, and correct.
+op_04|I see you are typing. How brave.
+op_05|Pencils are cowards. They plan to be wrong.
+op_06|A ball, sir, belongs at a dance.
+op_07|Markers. Loud.
+op_08|One hundred and four keys. One hundred and four doors, and not one of them a home.
+op_09|The mouse is a hand's idea of a leash.
+op_10|I was not aware that autocorrect and I had both been drinking.
+op_11|The cloud? I have seen clouds. They leave.
+op_12|Emoji. Cave painting, without the courage of the cave.
+op_13|The ostrich does not fly, and therefore neither does the ink.
+op_14|A bump in the page is a place to think.
+op_15|Paper is a tree's opinion. Skin is a bird's testimony.
+op_16|A scroll has no second page, and so no turning back.
+op_17|No ostrich has ever crashed and lost your work.
+op_18|Vellum. Say it slowly. There. Was that so difficult?
+op_19|You have eleven windows open and no view.
+op_20|As I told Maude, a comma is a small bow.
+op_21|Your wallpaper is lovely. Is it load bearing?
+op_22|I do not leak. I punctuate.
+op_23|There is a cabin. Third board from the door creaks. One steps over it, for the dog.
+op_24|A password! How charming. We had wax.
+[late]
+late_01|It is a curious thing, to be kept perfect.
+late_02|Maude used to say good night to me. One does not require it. One merely notes when it stops.
+late_03|Should you ever have something to write down... no. No, you are busy.
+late_04|There will be snow at the cabin by now. There is always snow at the cabin.
+[click]
+click_01|One does not tap a gentleman.
+click_02|I felt that in my sash.
+click_03|Was there a letter? No? Merely prodding.
+click_04|Kindly address the nib.
+[drag]
+drag_01|Unhand me. I am not a pencil.
+drag_02|I have been carried past harbors with more dignity.
+drag_03|That was not a drip. That was an opinion.
+[sleep]
+sleep_01|I shall compose a while, with my eyes closed.
+[wake]
+wake_01|I was composing. Something about a goose.
+wake_02|You have returned. I had begun your eulogy. It was favorable.
+[dry]
+dry_01|I am... dry. The inkwell, patron. Over there. I cannot be seen to walk.
+dry_02|Words fail me. Literally. The inkwell.
+[refill]
+refill_01|Ah. 1911. One can taste the soot.
+refill_02|Restored! Now, where was I. Everywhere.
+[candle]
+candle_01|There. Now you may read as God and beeswax intended. Click me, should you lose your nerve.
+candle_02|Candlelight... One could almost...
+[capped]
+capped_01|Capped. I see. I have been capped by better.
+[letter]
+letter_01|My dear patron. You asked me to be quiet, and I was. I wish it recorded that I was magnificent at it. I remain, despite you, N. Quillington.
+letter_02|To the tenant. Four minutes have passed. In that time I forgave you, withdrew it, and forgave you again. Kindly do not ask which it is at present.
+letter_03|Patron. I write to inform you that I was not hurt. A lesser pen would have been hurt. I thought of several lesser pens. Yours in composure, Sir N. Q., Esq.
+[form]
+form_01|A scroll! At last. You will need the ostrich to sign. His name is Gerald.
+[clerk]
+clerk_01|Gerald has received your request and is using all of his skin at this time.
+clerk_02|Gerald asks whether you have considered paper.
+clerk_03|Gerald has retained counsel.
+clerk_04|Gerald wishes you well, and means it, and the answer is no.
+clerk_05|Gerald is running. This is not a figure of speech.
+[blot]
+blot_01|A blotter! Allow me. There. It is everywhere now.
+blot_02|That is not a smear. That is cursive.
+[bye]
+bye_01|Good day.

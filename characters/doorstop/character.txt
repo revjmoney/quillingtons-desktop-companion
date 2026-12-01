@@ -1,0 +1,10 @@
+format=1
+id=doorstop
+name=The Doorstop
+author=Rev. J. Money, jmscnc.com
+license=GPL-3.0
+about=Sir Nibsworth's companion from the box lot. A listener. Copy this folder to make your own character.
+drips=no
+speak_min=600
+speak_max=1800
+dry_after=0

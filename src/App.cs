@@ -1,0 +1,327 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Windows.Forms;
+
+// Deals every line once before repeating. True facts lead, inventions take over.
+public class Deck {
+    readonly Random r; readonly Dictionary<string, List<Line>> left = new Dictionary<string, List<Line>>(); readonly Pack p;
+    public int Spoken;
+    public Deck(Pack pack, Random rnd) { p = pack; r = rnd; }
+    public Line Draw(string section) {
+        List<Line> l;
+        if (!left.TryGetValue(section, out l) || l.Count == 0) { l = new List<Line>(p.Of(section)); left[section] = l; }
+        if (l.Count == 0) return null;
+        int i = r.Next(l.Count); Line x = l[i]; l.RemoveAt(i); return x;
+    }
+    public Line Lecture(bool late) {
+        double lies = Math.Min(0.5, Spoken * 0.05);
+        string s = late && r.Next(4) == 0 ? "late" : r.NextDouble() < lies ? "false" : r.Next(2) == 0 ? "true" : "opinion";
+        Spoken++;
+        foreach (string t in new[] { s, "opinion", "true", "false", "late" }) { Line l = Draw(t); if (l != null) { LastSection = t; return l; } }
+        return null;
+    }
+    public string LastSection = "";
+}
+
+public class Settings {
+    public string Character = Pack.BuiltIn; public bool Mute, Speech;
+    public static Settings Load(string path) {
+        Settings s = new Settings();
+        try {
+            foreach (string l in File.ReadAllLines(path)) {
+                if (l.StartsWith("character=") && Text.IsId(l.Substring(10))) s.Character = l.Substring(10);
+                if (l == "mute=1") s.Mute = true;
+                if (l == "speech=1") s.Speech = true;
+            }
+        } catch (Exception) { }
+        return s;
+    }
+    public void Save(string path) {
+        try { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllLines(path, new[] { "character=" + Character, "mute=" + (Mute ? 1 : 0), "speech=" + (Speech ? 1 : 0) }); } catch (Exception) { }
+    }
+}
+
+public class App {
+    public readonly IShell Shell; public readonly Library Lib; public readonly Settings Set; public Pack Pack; public Voice Voice; public Deck Deck;
+    public readonly List<Blot> Blots = new List<Blot>(); public readonly List<Form> Papers = new List<Form>();
+    public Sprite Pet, Bubble, Night, Well; public ContextMenuStrip Menu;
+    public bool Ended, Capped, Asleep, Candle, Dry, HideBubble = true;
+    public string Saying; public Point At; public DateTime NextTalk, BubbleEnds, CapEnds, CandleEnds;
+    public event Action OnEnd;
+    readonly Func<DateTime> now; readonly Random rnd; readonly string setPath; readonly Host host; readonly bool offscreen;
+    Bitmap bubblePic, nightPic, wellPic; Point wellAt; int target, sinceRefill, step; bool dragging, moved; Point grab, lastDrip;
+    string drawn = ""; Timer timer; bool ending; Icon icon;
+    public const int MaxBlots = 12;
+
+    public App(IShell shell, Library lib, string dir, Random r, Func<DateTime> clock, bool off) {
+        Shell = shell; Lib = lib; rnd = r; now = clock; offscreen = off; setPath = Path.Combine(dir, "settings.txt");
+        Set = Settings.Load(setPath); host = new Host(this);
+    }
+    public bool Start(bool ticking) {
+        if (!Shell.RegisterPanic(host.Handle)) { host.Dispose(); Ended = true; return false; }
+        Pet = new Sprite(false); Bubble = new Sprite(true); Night = new Sprite(true); Well = new Sprite(false);
+        Pet.MouseDown += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Grab(e.Location); };
+        Pet.MouseMove += delegate { if (dragging) DragTo(Shell.Cursor); };
+        Pet.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Drop(); };
+        Pet.FormClosing += Guard; Bubble.FormClosing += Guard; Night.FormClosing += Guard; Well.FormClosing += Guard;
+        Well.MouseClick += delegate { Refill(); };
+        Choose(Set.Character, false);
+        Rectangle w = Shell.WorkArea(Shell.Cursor); At = new Point(w.Right - 260, w.Bottom - Size.Height); target = At.X;
+        Pet.Show(); Paint();
+        Say(Deck.Draw("greet"));
+        if (ticking) { timer = new Timer(); timer.Interval = 50; timer.Tick += delegate { Tick(); }; timer.Start(); }
+        return true;
+    }
+    // Alt+F4 on any piece of him is a dismissal, not a half-closed program.
+    void Guard(object s, FormClosingEventArgs e) { if (!ending) { e.Cancel = true; host.BeginInvoke((Action)End); } }
+    Size Size { get { return Pack.Pose("idle").Size; } }
+
+    public void Choose(string id, bool greet) {
+        Pack = Lib.Open(id); Voice = Lib.OpenVoice(Pack.Id); Deck = new Deck(Pack, rnd);
+        Capped = Asleep = Dry = false; sinceRefill = 0; LightLamps(); Silence(); ClearBlots(); HideWell(); ClosePapers(); drawn = "";
+        Set.Character = Pack.Id; BuildMenu(); Schedule();
+        if (greet) { Set.Save(setPath); Settle(); Paint(); Say(Deck.Draw("greet")); }
+    }
+    void Schedule() { NextTalk = now().AddSeconds(rnd.Next(Pack.SpeakMin, Pack.SpeakMax + 1)); }
+
+    ToolStripMenuItem Item(string text, Action a) {
+        ToolStripMenuItem i = new ToolStripMenuItem(text.Replace("&", "&&")); i.Click += delegate { if (!Ended) a(); }; return i;
+    }
+    void BuildMenu() {
+        ContextMenuStrip m = new ContextMenuStrip();
+        ToolStripMenuItem chars = new ToolStripMenuItem("Characters");
+        foreach (KeyValuePair<string, string> k in Lib.List()) {
+            string id = k.Key; ToolStripMenuItem i = Item(k.Value, delegate { Choose(id, true); });
+            i.Name = "char_" + id; i.Checked = id == Pack.Id; chars.DropDownItems.Add(i);
+        }
+        if (Lib.Problems.Count > 0) { ToolStripMenuItem bad = new ToolStripMenuItem(Lib.Problems.Count + " unreadable, skipped"); bad.Enabled = false; chars.DropDownItems.Add(bad); }
+        chars.DropDownItems.Add(new ToolStripSeparator());
+        chars.DropDownItems.Add(Item("Install from file...", Install));
+        chars.DropDownItems.Add(Item("Find more characters (GitHub)", delegate { Shell.OpenCommunityPage(); }));
+        if (Pack.Id != Pack.BuiltIn) chars.DropDownItems.Add(Item("Remove " + Pack.Name, RemoveCurrent));
+        m.Items.Add(chars); m.Items.Add(new ToolStripSeparator());
+        m.Items.Add(Item("Say something", delegate { Talk(); }));
+        m.Items.Add(Item("Candlelight", ToggleCandle));
+        m.Items.Add(Item("Save to scroll", OpenForm));
+        m.Items.Add(Item("Offer the blotter", Smear));
+        m.Items.Add(Item("Ask for quiet (4 minutes)", Cap));
+        m.Items.Add(new ToolStripSeparator());
+        ToolStripMenuItem mute = Item("Mute", delegate { Set.Mute = !Set.Mute; if (Set.Mute) Shell.Hush(); Set.Save(setPath); BuildMenu(); }); mute.Checked = Set.Mute; m.Items.Add(mute);
+        ToolStripMenuItem sp = Item("Use Windows speech", delegate { Set.Speech = !Set.Speech; Set.Save(setPath); BuildMenu(); }); sp.Checked = Set.Speech; m.Items.Add(sp);
+        m.Items.Add(Item("About " + Pack.Name, delegate { Paper(Pack.Name, Pack.About + "\r\n\r\nBy " + Pack.Author + "\r\nLicense: " + Pack.License, "Very well"); }));
+        m.Items.Add(new ToolStripSeparator());
+        m.Items.Add(Item("Dismiss " + Pack.Name + "  (Ctrl+Alt+Q)", End));
+        Menu = m;   // an old menu may still be on screen, so it is left for the collector
+        if (Pet != null) Pet.ContextMenuStrip = m;
+        Icon old = icon; icon = MakeIcon(); Shell.ShowTray(m, icon, Pack.Name);
+        if (old != null) { IntPtr h = old.Handle; old.Dispose(); DestroyIcon(h); }
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+    Icon MakeIcon() {
+        using (Bitmap b = new Bitmap(32, 32)) {
+            Bitmap p = Pack.Pose("idle"); double s = Math.Min(32.0 / p.Width, 32.0 / p.Height); int w = Math.Max(1, (int)(p.Width * s)), h = Math.Max(1, (int)(p.Height * s));
+            using (Graphics g = Graphics.FromImage(b)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(p, (32 - w) / 2, (32 - h) / 2, w, h); }
+            return Icon.FromHandle(b.GetHicon());
+        }
+    }
+    void Install() { string f = Shell.PickPack(); if (f != null) InstallFile(f); }
+    public void InstallFile(string f) {
+        try {
+            string id = Lib.Install(f);
+            if (f.EndsWith(".voice", StringComparison.OrdinalIgnoreCase)) { Voice = Lib.OpenVoice(Pack.Id); Shell.Tell("Voice installed."); }
+            else Choose(id, true);
+        } catch (PackException e) { Shell.Tell("Declined. " + e.Message); }
+        catch (Exception) { Shell.Tell("Declined. The file could not be read or stored."); }
+    }
+    void RemoveCurrent() {
+        if (!Shell.Confirm("Remove " + Pack.Name + " and any installed voice? The files will be deleted.")) return;
+        try { Lib.Remove(Pack.Id); Choose(Pack.BuiltIn, true); } catch (Exception) { Shell.Tell("It would not leave."); }
+    }
+
+    public void Say(Line l) {
+        if (Ended || l == null || Shell.FullScreenApp) return;
+        Saying = l.Text;
+        if (bubblePic != null) bubblePic.Dispose();
+        bubblePic = Pictures.Bubble(l.Text, Pack.Name);
+        BubbleEnds = now().AddSeconds(3 + l.Text.Length * 0.06); HideBubble = false;
+        Bubble.Show(); PlaceBubble();
+        if (Set.Mute) return;
+        byte[] clip;
+        if (Voice != null && Voice.Clips.TryGetValue(l.Id, out clip) && Shell.Clip(clip)) return;
+        if (Set.Speech && Shell.Speak(l.Text)) return;
+        Shell.Scratch(l.Text.Split(' ').Length);
+    }
+    public void Silence() { Saying = null; HideBubble = true; if (Bubble != null) Bubble.Hide(); Shell.Hush(); }
+    public void Talk() {
+        if (Capped) return;
+        Schedule();
+        if (Dry) { Say(Deck.Draw("dry")); return; }
+        if (Pack.DryAfter > 0 && sinceRefill >= Pack.DryAfter) { Dry = true; ShowWell(); Say(Deck.Draw("dry")); return; }
+        int h = now().Hour; Line l = Deck.Lecture(h >= 21 || h < 5); sinceRefill++;
+        Say(l);
+        if (Deck.LastSection == "false") Drip(new Point(At.X + Size.Width / 2, At.Y + Size.Height - 40));   // the tell
+    }
+    public void Tick() {
+        if (Ended) return;
+        DateTime t = now(); bool full = Shell.FullScreenApp;
+        if (full) { if (Saying != null) Silence(); if (Pet.Visible) Pet.Hide(); if (Candle) LightLamps(); foreach (Blot b in Blots) b.Win.Hide(); Well.Hide(); }
+        else if (!Pet.Visible) { Pet.Show(); drawn = ""; if (Dry) ShowWell(); }
+        if (Saying != null && t >= BubbleEnds) { Saying = null; HideBubble = true; Bubble.Hide(); }
+        for (int i = Blots.Count - 1; i >= 0; i--) if (t >= Blots[i].Dies) { Kill(Blots[i]); Blots.RemoveAt(i); }
+            else if (!full) Fade(Blots[i], t);
+        if (Candle && t >= CandleEnds) LightLamps();
+        if (Candle) MoveNight(t);
+        if (Capped && t >= CapEnds) { Capped = false; Line l = Deck.Draw("letter"); if (l != null && !full) Paper("A letter, sealed in wax", l.Text, "Break the seal"); Schedule(); }
+        if (full) return;
+        bool idle = Shell.IdleSeconds >= 300;
+        if (idle && !Asleep) { Asleep = true; if (!Capped) Say(Deck.Draw("sleep")); }
+        else if (!idle && Asleep) { Asleep = false; if (!Capped) Say(Deck.Draw("wake")); Schedule(); }
+        if (!Asleep && !Capped && t >= NextTalk) Talk();
+        if (!dragging) Settle();
+        Paint();
+    }
+    void Settle() {
+        Rectangle w = Shell.WorkArea(new Point(At.X + Size.Width / 2, At.Y + Size.Height / 2)); int floor = w.Bottom - Size.Height;
+        if (At.Y < floor) At.Y = Math.Min(floor, At.Y + 24); else At.Y = floor;
+        int max = Math.Max(w.Left, w.Right - Size.Width);
+        target = Math.Max(w.Left, Math.Min(max, target));
+        At.X = Math.Max(w.Left, Math.Min(max, At.X));   // the screen may have changed under him
+        if (Asleep || Saying != null || Capped) return;
+        if (Math.Abs(target - At.X) <= 2) { At.X = target; if (rnd.Next(240) == 0) target = rnd.Next(w.Left, max + 1); }
+        else At.X += target > At.X ? 2 : -2;
+        step++;
+    }
+    string PoseNow() {
+        if (Asleep) return "sleep";
+        if (Dry) return "dry";
+        if (Saying != null) return (now().Millisecond / 250) % 2 == 0 ? "talk" : "idle";
+        if (Math.Abs(target - At.X) > 2 && !Capped) return step / 5 % 2 == 0 ? "walk1" : "walk2";
+        return now().Second % 5 == 0 && now().Millisecond < 180 ? "blink" : "idle";
+    }
+    Point Screenish(Point p) { return offscreen ? new Point(p.X - 20000, p.Y - 20000) : p; }
+    void Paint() {
+        string pose = PoseNow(), key = pose + At.X + "," + At.Y;
+        if (key == drawn) return;
+        drawn = key; Pet.Draw(Pack.Pose(pose), Screenish(At), 255); PlaceBubble();
+    }
+    void PlaceBubble() {
+        if (HideBubble || bubblePic == null) return;
+        Rectangle w = Shell.WorkArea(At);
+        int x = Math.Max(w.Left, Math.Min(w.Right - bubblePic.Width, At.X + Size.Width / 2 - bubblePic.Width / 2));
+        Bubble.Draw(bubblePic, Screenish(new Point(x, Math.Max(w.Top, At.Y - bubblePic.Height))), 255);
+    }
+
+    public void Grab(Point inside) { dragging = true; moved = false; grab = inside; lastDrip = At; }
+    public void DragTo(Point cursor) {
+        Point p = new Point(cursor.X - grab.X, cursor.Y - grab.Y);
+        if (!moved && Math.Abs(p.X - At.X) + Math.Abs(p.Y - At.Y) < 6) return;
+        moved = true; At = p;
+        if (Math.Abs(At.X - lastDrip.X) + Math.Abs(At.Y - lastDrip.Y) > 130) { lastDrip = At; Drip(new Point(At.X + Size.Width / 2, At.Y + Size.Height)); }
+        Paint();
+    }
+    public void Drop() {
+        if (!dragging) return;
+        dragging = false; target = At.X;
+        if (Candle && !moved) { LightLamps(); return; }
+        if (!Capped) Say(Deck.Draw(moved ? "drag" : "click"));
+    }
+    public void Drip(Point at) {
+        if (!Pack.Drips || Shell.FullScreenApp) return;
+        if (Blots.Count >= MaxBlots) { Kill(Blots[0]); Blots.RemoveAt(0); }
+        Blot b = new Blot(); b.Win = new Sprite(true); b.At = new Point(at.X - 22, at.Y - 22); b.Pic = Pictures.Blot(rnd, Pack.Ink, false);
+        b.Dies = now().AddSeconds(60); Blots.Add(b); b.Win.Show(); Fade(b, now());
+    }
+    void Fade(Blot b, DateTime t) {
+        int a = (int)Math.Max(0, Math.Min(255, (b.Dies - t).TotalSeconds * 25));
+        if (a == b.Shown && b.Win.Visible) return;
+        b.Shown = a; if (!b.Win.Visible) b.Win.Show();
+        b.Win.Draw(b.Pic, Screenish(b.At), (byte)a);
+    }
+    void Kill(Blot b) { b.Win.Close(); b.Win.Dispose(); b.Pic.Dispose(); }
+    void ClearBlots() { foreach (Blot b in Blots) Kill(b); Blots.Clear(); }
+    public void Smear() {
+        foreach (Blot b in Blots) { b.Pic.Dispose(); b.Pic = Pictures.Blot(rnd, Pack.Ink, true); b.Shown = -1; Fade(b, now()); }
+        Say(Deck.Draw("blot"));
+    }
+    void ShowWell() {
+        Rectangle w = Shell.WorkArea(At);
+        wellAt = new Point(At.X < w.Left + w.Width / 2 ? w.Right - 90 : w.Left + 26, w.Bottom - 58);
+        if (wellPic != null) wellPic.Dispose();
+        wellPic = Pictures.Inkwell(Pack.Ink); Well.Show(); Well.Draw(wellPic, Screenish(wellAt), 255);
+    }
+    void HideWell() { if (Well != null) Well.Hide(); }
+    public void Refill() { Dry = false; sinceRefill = 0; HideWell(); Schedule(); Say(Deck.Draw("refill")); }
+    public void ToggleCandle() {
+        if (Candle) { LightLamps(); return; }
+        if (Shell.FullScreenApp) return;
+        Candle = true; CandleEnds = now().AddMinutes(3);
+        nightPic = Pictures.Night(Shell.WorkArea(Shell.Cursor).Size); Night.Show(); MoveNight(now());
+        Pet.BringToFront(); Bubble.BringToFront(); Say(Deck.Draw("candle"));
+    }
+    void MoveNight(DateTime t) {
+        Point c = Shell.Cursor; double s = t.TimeOfDay.TotalSeconds;
+        byte a = (byte)(236 + 12 * Math.Sin(s * 1.9));   // about one slow breath every three seconds
+        Night.Draw(nightPic, Screenish(new Point(c.X - nightPic.Width / 2, c.Y - nightPic.Height / 2)), a);
+    }
+    public void LightLamps() { Candle = false; if (Night != null) Night.Hide(); if (nightPic != null) { nightPic.Dispose(); nightPic = null; } }
+    public void Cap() { Say(Deck.Draw("capped")); Capped = true; CapEnds = now().AddMinutes(4); }
+    void Show(Form f) {
+        if (Papers.Count >= 3) { Form o = Papers[0]; o.Close(); }
+        if (offscreen) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-9000, -9000); f.ShowInTaskbar = false; }
+        Papers.Add(f); f.FormClosed += delegate { Papers.Remove(f); f.Dispose(); }; f.Show();
+    }
+    public void Paper(string title, string body, string button) { Show(new PaperWindow(title, body, button)); }
+    public void OpenForm() { Show(new FormWindow(Pack.Name, Pack.Of("clerk"))); Say(Deck.Draw("form")); }
+    void ClosePapers() { foreach (Form f in Papers.ToArray()) f.Close(); Papers.Clear(); }
+
+    // Every exit ends here. Safe to call twice, and from a crash handler.
+    public void End() {
+        if (Ended) return;
+        Ended = true; ending = true;
+        if (timer != null) timer.Stop();
+        Action[] steps = { delegate { Shell.UnregisterPanic(host.Handle); }, Silence, ClosePapers, ClearBlots, LightLamps,
+            delegate { Set.Save(setPath); }, delegate { foreach (Sprite s in new[] { Pet, Bubble, Night, Well }) if (s != null) { s.Close(); s.Dispose(); } },
+            delegate { Shell.Dispose(); }, delegate { host.Dispose(); } };
+        foreach (Action a in steps) try { a(); } catch (Exception) { }
+        if (OnEnd != null) OnEnd();
+    }
+    class Host : Form {
+        readonly App a; public Host(App app) { a = app; ShowInTaskbar = false; }
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x312) { a.End(); return; } base.WndProc(ref m); }
+    }
+}
+
+static class Program {
+    static App app; static bool crashed;
+    static void Crash() {
+        if (crashed) return;
+        crashed = true; if (app != null) app.End();
+        MessageBox.Show("He has been taken ill and must lie down.", "Quillington's Desktop Companion"); Environment.Exit(1);
+    }
+    public static byte[] BuiltInPack() {
+        using (Stream s = typeof(Program).Assembly.GetManifestResourceStream("quillington.companion")) { MemoryStream m = new MemoryStream(); s.CopyTo(m); return m.ToArray(); }
+    }
+    [STAThread]
+    static void Main(string[] args) {
+        Application.EnableVisualStyles();
+        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Quillington");
+        if (Array.IndexOf(args, "/inkwell") >= 0) {
+            try { File.Delete(Path.Combine(dir, "settings.txt")); } catch (Exception) { }
+            MessageBox.Show("Settings forgotten. Installed characters were kept.", "Quillington's Desktop Companion"); return;
+        }
+        bool mine;
+        using (System.Threading.Mutex m = new System.Threading.Mutex(true, "Local\\QuillingtonCompanion", out mine)) {
+            if (!mine) { MessageBox.Show("He is already here.", "Quillington's Desktop Companion"); return; }
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += delegate { Crash(); }; AppDomain.CurrentDomain.UnhandledException += delegate { Crash(); };
+            app = new App(new RealShell(), new Library(dir, BuiltInPack()), dir, new Random(), delegate { return DateTime.Now; }, false);
+            app.OnEnd += delegate { Application.ExitThread(); };
+            if (!app.Start(true)) { MessageBox.Show("Ctrl+Alt+Q is in use by another program (BigLetters95, perhaps), so the emergency exit is blocked. He will not enter a room without one.", "Quillington's Desktop Companion"); return; }
+            if (!app.Ended) Application.Run();
+            GC.KeepAlive(m);
+        }
+    }
+}

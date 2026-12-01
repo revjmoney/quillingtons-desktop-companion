@@ -1,0 +1,15 @@
+# The smallest useful character. Every section is optional, but there must be at least one line.
+[greet]
+greet_01|...
+[opinion]
+op_01|...
+op_02|Hm.
+op_03|Door.
+[late]
+late_01|He talked about the cabin the whole time. I did not mind.
+[click]
+click_01|Yes.
+[drag]
+drag_01|Wheeled things envy me.
+[candle]
+candle_01|Dark. Good.
