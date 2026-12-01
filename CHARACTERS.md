@@ -28,7 +28,7 @@ dry_after=0
 
 ## Pictures
 
-PNG with transparency, 16 to 256 pixels a side, 1 MB each, all the same size, feet on the bottom edge. Only `idle.png` is required.
+PNG with transparency, 16 to 384 pixels a side, 1 MB each, all the same size, feet on the bottom edge. Only `idle.png` is required.
 
 `idle` `blink` `talk` `walk1` `walk2` `sleep` `dry`
 

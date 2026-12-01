@@ -84,7 +84,7 @@ static class Tests {
         Bad("repeated line id", Zip("character.txt", Man, "lines.txt", Lin + "a|again", "idle.png", Png(64, 64)));
         Bad("path as line id", Zip("character.txt", Man, "lines.txt", "[opinion]\n../a|x", "idle.png", Png(64, 64)));
         StringBuilder sb = new StringBuilder("[opinion]\n"); for (int i = 0; i < 401; i++) sb.Append("l" + i + "|x\n"); Bad("too many lines", Zip("character.txt", Man, "lines.txt", sb.ToString(), "idle.png", Png(64, 64)));
-        Bad("picture too big", Zip("character.txt", Man, "lines.txt", Lin, "idle.png", Png(257, 64))); Bad("picture too small", Zip("character.txt", Man, "lines.txt", Lin, "idle.png", Png(8, 8)));
+        Bad("picture too big", Zip("character.txt", Man, "lines.txt", Lin, "idle.png", Png(385, 64))); Bad("picture too small", Zip("character.txt", Man, "lines.txt", Lin, "idle.png", Png(8, 8)));
         Bad("picture claiming 2 billion pixels wide", Zip("character.txt", Man, "lines.txt", Lin, "idle.png", Huge(Png(64, 64), 2000000000)));
         try { Pack y = Pack.Read(Zip("character.txt", Man, "lines.txt", Lin, "idle.png", Huge(Png(64, 64), 128))); Ok(y.Pose("idle").Width <= Pack.MaxSprite && y.Pose("idle").Height <= Pack.MaxSprite, "lying picture stays within limits"); } catch (PackException) { Ok(true, "lying picture rejected"); }
         Bad("fake png", Zip("character.txt", Man, "lines.txt", Lin, "idle.png", new byte[200])); Bad("png with garbage inside", Zip("character.txt", Man, "lines.txt", Lin, "idle.png", Cut(Png(64, 64), 40)));
@@ -177,10 +177,10 @@ static class Tests {
         Ok(all.Split(new[] { "Process.Start" }, StringSplitOptions.None).Length == 2 && all.Contains("Process.Start(Community)"), "exactly one thing can be opened");
     }
     static void Shots(string to) {
-        Rig g = new Rig(null); g.Go(); using (Bitmap b = new Bitmap(760, 400)) using (Graphics c = Graphics.FromImage(b)) {
-            c.Clear(Color.FromArgb(0, 128, 128)); c.FillRectangle(Brushes.Silver, 0, 370, 760, 30); Pack p = g.A.Pack; Line l = new Line(); l.Text = "Electricity is merely lightning with a landlord.";
-            using (Bitmap u = Pictures.Bubble(l.Text, p.Name)) c.DrawImage(u, 62, 118 - u.Height + 2); c.DrawImage(p.Pose("talk"), 118, 118, 150, 252); c.DrawImage(p.Pose("dry"), 560, 118, 150, 252);
-            using (Bitmap w = Pictures.Inkwell(p.Ink)) c.DrawImage(w, 420, 312, 64, 58); Random r = new Random(4); for (int i = 0; i < 4; i++) using (Bitmap w = Pictures.Blot(r, p.Ink, i == 3)) c.DrawImage(w, 360 + i * 62, 20 + i % 2 * 40, w.Width, w.Height); b.Save(Path.Combine(to, "desktop.png")); }
+        Rig g = new Rig(null); g.Go(); using (Bitmap b = new Bitmap(760, 520)) using (Graphics c = Graphics.FromImage(b)) {
+            c.Clear(Color.FromArgb(0, 128, 128)); c.FillRectangle(Brushes.Silver, 0, 490, 760, 30); Pack p = g.A.Pack; Line l = new Line(); l.Text = "Electricity is merely lightning with a landlord.";
+            using (Bitmap u = Pictures.Bubble(l.Text, p.Name)) c.DrawImage(u, 62, 132 - u.Height); c.DrawImage(p.Pose("talk"), 134, 130, 118, 360); c.DrawImage(p.Pose("dry"), 576, 130, 118, 360);
+            using (Bitmap w = Pictures.Inkwell(p.Ink)) c.DrawImage(w, 420, 432, 64, 58); Random r = new Random(4); for (int i = 0; i < 4; i++) using (Bitmap w = Pictures.Blot(r, p.Ink, i == 3)) c.DrawImage(w, 360 + i * 62, 150 + i % 2 * 50, w.Width, w.Height); b.Save(Path.Combine(to, "desktop.png")); }
         FormWindow f = new FormWindow("x", g.A.Pack.Of("clerk")); f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-9000, -9000); f.ShowInTaskbar = false; f.Show(); f.Submit.PerformClick(); using (Bitmap b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(0, 0, f.Width, f.Height)); b.Save(Path.Combine(to, "form.png")); } f.Close();
         PaperWindow w2 = new PaperWindow("A letter, sealed in wax", g.A.Pack.Of("letter")[1].Text, "Break the seal"); w2.StartPosition = FormStartPosition.Manual; w2.Location = new Point(-9000, -9000); w2.ShowInTaskbar = false; w2.Show(); using (Bitmap b = new Bitmap(w2.Width, w2.Height)) { w2.DrawToBitmap(b, new Rectangle(0, 0, w2.Width, w2.Height)); b.Save(Path.Combine(to, "letter.png")); } w2.Close(); g.A.End();
     }

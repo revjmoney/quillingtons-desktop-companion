@@ -70,7 +70,7 @@ public class Line { public string Id, Text; }
 
 public class Pack {
     public const string BuiltIn = "quillington";
-    public const int MaxFile = 8 << 20, MaxSprite = 256, MaxLines = 400, MaxText = 240;
+    public const int MaxFile = 8 << 20, MaxSprite = 384, MaxLines = 400, MaxText = 240;
     public static readonly string[] Poses = { "idle", "blink", "talk", "walk1", "walk2", "sleep", "dry" };
     public static readonly string[] Sections = { "greet", "true", "false", "opinion", "late", "click", "drag", "sleep", "wake", "dry", "refill", "candle", "capped", "letter", "form", "clerk", "blot", "bye" };
 
