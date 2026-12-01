@@ -1,7 +1,7 @@
 <h1 align="center">Quillington's Desktop Companion</h1>
 
 <p align="center"><b>Traditional writing expertise, delivered to your taskbar.</b><br>
-Program No. 2 from the Office of Useless Software.</p>
+Program No. 2 from the <a href="https://github.com/revjmoney/office-of-useless-software">Office of Useless Software</a>.</p>
 
 <p align="center">
   <a href="https://buymeacoffee.com/revjmoney"><img src="docs/img/buy-me-a-coffee.svg" width="300" alt="Buy me a coffee"></a>
