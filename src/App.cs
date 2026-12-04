@@ -133,6 +133,7 @@ public class App {
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
     Icon MakeIcon() {
+        if (Pack.Id == "quillington") return OfficeIcon.Tray(false, null);   // Nibsworth himself: the pen. Other characters: their own picture.
         using (Bitmap b = new Bitmap(32, 32)) {
             Bitmap p = Pack.Pose("idle"); double s = Math.Min(32.0 / p.Width, 32.0 / p.Height); int w = Math.Max(1, (int)(p.Width * s)), h = Math.Max(1, (int)(p.Height * s));
             using (Graphics g = Graphics.FromImage(b)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(p, (32 - w) / 2, (32 - h) / 2, w, h); }
@@ -394,7 +395,7 @@ static class Program {
     }
     [STAThread]
     static void Main(string[] args) {
-        Application.EnableVisualStyles();
+        Application.EnableVisualStyles(); OfficeIcon.UseForWindows();
         string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Quillington");
         if (Array.IndexOf(args, "/inkwell") >= 0) {
             try { File.Delete(Path.Combine(dir, "settings.txt")); } catch (Exception) { }
