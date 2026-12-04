@@ -330,7 +330,8 @@ public class App {
             if (QuietNow && !q) quietEnded = t;
             QuietNow = q;
         }
-        return QuietNow || (t - quietEnded).TotalSeconds < QuietGrace && t >= quietEnded;
+        if (t < quietEnded) quietEnded = t;   // the clock went back: the grace starts again, never ends early
+        return QuietNow || (t - quietEnded).TotalSeconds < QuietGrace;
     }
     void ScheduleAntic() { NextAntic = now().AddSeconds(rnd.Next(180, 481)); }
     public void Demo() { demo.Clear(); foreach (string a in Antics) demo.Enqueue(a); NextAntic = now().AddSeconds(4); }
