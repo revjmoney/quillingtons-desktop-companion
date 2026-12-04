@@ -8,7 +8,7 @@ try {
     $src = @(Get-ChildItem "$PSScriptRoot\src" -Filter *.cs | ForEach-Object { $_.FullName })
     $opt = @('/nologo', '/warn:4', '/optimize+', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.IO.Compression.dll', "/r:$fw\WPF\System.Speech.dll", "/res:$tmp\quillington.companion,quillington.companion", "/out:$OutExe")
     if ($Test) { $opt += '/target:exe', '/main:Tests'; $src += "$PSScriptRoot\tests\Tests.cs" }
-    else { $opt += '/target:winexe', '/main:Program' }
+    else { $opt += '/target:winexe', '/main:Program', "/win32icon:$PSScriptRoot\assets\icon.ico" }
     & "$fw\csc.exe" $opt $src
     if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
 } finally { Remove-Item -Recurse -Force $tmp }
