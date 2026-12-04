@@ -28,9 +28,11 @@ dry_after=0
 
 ## Pictures
 
-PNG with transparency, 16 to 384 pixels a side, 1 MB each, all the same size, feet on the bottom edge. Only `idle.png` is required.
+PNG with transparency, 16 to 384 pixels a side, 1 MB each, feet on the bottom edge. Only `idle.png` is required; a missing pose shows `idle`. Standing poses should match `idle` in size. Antic poses may be any size (lying down, for instance): they are centred on his feet.
 
 `idle` `blink` `talk` `walk1` `walk2` `sleep` `dry`
+
+Antics: `nap` (lying down), `jig1` `jig2` (Irish jig), `squat1` `squat2` (Russian dance), `push1` `push2` (push-ups), `sit1` `sit2` (sit-ups). Pacing uses the walk poses.
 
 ## lines.txt
 
@@ -52,6 +54,8 @@ greet_01|Hello.
 | `candle`, `blot`, `capped` | menu items |
 | `letter` | after four quiet minutes |
 | `form`, `clerk` | the requisition form, and its answers in order |
+| `pace`, `nap`, `exercise` | antics, as they start |
+| `irish`, `russian` | after each dance |
 
 ## Voice packs
 

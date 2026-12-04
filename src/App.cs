@@ -48,20 +48,27 @@ public class App {
     public readonly IShell Shell; public readonly Library Lib; public readonly Settings Set; public Pack Pack; public Voice Voice; public Deck Deck;
     public readonly List<Blot> Blots = new List<Blot>(); public readonly List<Form> Papers = new List<Form>();
     public Sprite Pet, Bubble, Night, Well; public ContextMenuStrip Menu;
-    public bool Ended, Capped, Asleep, Candle, Dry, HideBubble = true;
+    public bool Ended, Capped, Asleep, Candle, Dry, HideBubble = true, Holder; DateTime lastRetry;
     public string Saying; public Point At; public DateTime NextTalk, BubbleEnds, CapEnds, CandleEnds;
     public event Action OnEnd;
     readonly Func<DateTime> now; readonly Random rnd; readonly string setPath; readonly Host host; readonly bool offscreen;
     Bitmap bubblePic, nightPic, wellPic; Point wellAt; int target, sinceRefill, step; bool dragging, moved; Point grab, lastDrip;
     string drawn = ""; Timer timer; bool ending; Icon icon;
     public const int MaxBlots = 12;
+    // Antics: things he does by himself when left alone.
+    public static readonly string[] Antics = { "pace", "nap", "irish", "russian", "pushups", "situps" };
+    public string Antic; public DateTime AnticEnds, NextAntic; public int AnticsDone; public Rectangle Drawn;
+    DateTime anticStart; int paceLegs, paceA, paceB; readonly Queue<string> demo = new Queue<string>();
 
     public App(IShell shell, Library lib, string dir, Random r, Func<DateTime> clock, bool off) {
         Shell = shell; Lib = lib; rnd = r; now = clock; offscreen = off; setPath = Path.Combine(dir, "settings.txt");
         Set = Settings.Load(setPath); host = new Host(this);
     }
     public bool Start(bool ticking) {
-        if (!Shell.RegisterPanic(host.Handle)) { host.Dispose(); Ended = true; return false; }
+        // The first Office program holds Ctrl+Alt+Q. Later ones listen for its leave message. Anything else holding it: no start.
+        if (Shell.RegisterPanic(host.Handle)) { Holder = true; Shell.HoldOffice(); }
+        else if (!Shell.OfficeHolds()) { host.Dispose(); Ended = true; return false; }
+        lastRetry = now();
         Pet = new Sprite(false); Bubble = new Sprite(true); Night = new Sprite(true); Well = new Sprite(false);
         Pet.MouseDown += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Grab(e.Location); };
         Pet.MouseMove += delegate { if (dragging) DragTo(Shell.Cursor); };
@@ -78,10 +85,11 @@ public class App {
     // Alt+F4 on any piece of him is a dismissal, not a half-closed program.
     void Guard(object s, FormClosingEventArgs e) { if (!ending) { e.Cancel = true; host.BeginInvoke((Action)End); } }
     Size Size { get { return Pack.Pose("idle").Size; } }
+    bool Full { get { return Shell.FullScreen(new Point(At.X + Size.Width / 2, At.Y + Size.Height / 2)); } }
 
     public void Choose(string id, bool greet) {
         Pack = Lib.Open(id); Voice = Lib.OpenVoice(Pack.Id); Deck = new Deck(Pack, rnd);
-        Capped = Asleep = Dry = false; sinceRefill = 0; LightLamps(); Silence(); ClearBlots(); HideWell(); ClosePapers(); drawn = "";
+        Antic = null; demo.Clear(); ScheduleAntic(); Capped = Asleep = Dry = false; sinceRefill = 0; LightLamps(); Silence(); ClearBlots(); HideWell(); ClosePapers(); drawn = "";
         Set.Character = Pack.Id; BuildMenu(); Schedule();
         if (greet) { Set.Save(setPath); Settle(); Paint(); Say(Deck.Draw("greet")); }
     }
@@ -108,6 +116,10 @@ public class App {
         m.Items.Add(Item("Save to scroll", OpenForm));
         m.Items.Add(Item("Offer the blotter", Smear));
         m.Items.Add(Item("Ask for quiet (4 minutes)", Cap));
+        ToolStripMenuItem antics = new ToolStripMenuItem("Antics");
+        string[] names = { "Pace about", "Nap (bored)", "Irish jig", "Russian dance", "Push-ups", "Sit-ups" };
+        for (int i = 0; i < Antics.Length; i++) { string a = Antics[i]; antics.DropDownItems.Add(Item(names[i], delegate { StartAntic(a); })); }
+        m.Items.Add(antics);
         m.Items.Add(new ToolStripSeparator());
         ToolStripMenuItem mute = Item("Mute", delegate { Set.Mute = !Set.Mute; if (Set.Mute) Shell.Hush(); Set.Save(setPath); BuildMenu(); }); mute.Checked = Set.Mute; m.Items.Add(mute);
         ToolStripMenuItem sp = Item("Use Windows speech", delegate { Set.Speech = !Set.Speech; Set.Save(setPath); BuildMenu(); }); sp.Checked = Set.Speech; m.Items.Add(sp);
@@ -142,7 +154,7 @@ public class App {
     }
 
     public void Say(Line l) {
-        if (Ended || l == null || Shell.FullScreenApp) return;
+        if (Ended || l == null || Full) return;
         Saying = l.Text;
         if (bubblePic != null) bubblePic.Dispose();
         bubblePic = Pictures.Bubble(l.Text, Pack.Name);
@@ -156,7 +168,7 @@ public class App {
     }
     public void Silence() { Saying = null; HideBubble = true; if (Bubble != null) Bubble.Hide(); Shell.Hush(); }
     public void Talk() {
-        if (Capped) return;
+        if (Capped || Antic != null) return;
         Schedule();
         if (Dry) { Say(Deck.Draw("dry")); return; }
         if (Pack.DryAfter > 0 && sinceRefill >= Pack.DryAfter) { Dry = true; ShowWell(); Say(Deck.Draw("dry")); return; }
@@ -166,7 +178,9 @@ public class App {
     }
     public void Tick() {
         if (Ended) return;
-        DateTime t = now(); bool full = Shell.FullScreenApp;
+        DateTime t = now(); bool full = Full;
+        if (!Holder && (t - lastRetry).TotalSeconds >= 5) { lastRetry = t; if (Shell.RegisterPanic(host.Handle)) { Holder = true; Shell.HoldOffice(); } }
+        if (full && Antic != null) StopAntic(false);
         if (full) { if (Saying != null) Silence(); if (Pet.Visible) Pet.Hide(); if (Candle) LightLamps(); foreach (Blot b in Blots) b.Win.Hide(); Well.Hide(); }
         else if (!Pet.Visible) { Pet.Show(); drawn = ""; if (Dry) ShowWell(); }
         if (Saying != null && t >= BubbleEnds) { Saying = null; HideBubble = true; Bubble.Hide(); }
@@ -177,9 +191,12 @@ public class App {
         if (Capped && t >= CapEnds) { Capped = false; Line l = Deck.Draw("letter"); if (l != null && !full) Paper("A letter, sealed in wax", l.Text, "Break the seal"); Schedule(); }
         if (full) return;
         bool idle = Shell.IdleSeconds >= 300;
-        if (idle && !Asleep) { Asleep = true; if (!Capped) Say(Deck.Draw("sleep")); }
+        if (idle && !Asleep) { Asleep = true; if (Antic != null) StopAntic(false); if (!Capped) Say(Deck.Draw("sleep")); }
         else if (!idle && Asleep) { Asleep = false; if (!Capped) Say(Deck.Draw("wake")); Schedule(); }
-        if (!Asleep && !Capped && t >= NextTalk) Talk();
+        if (Antic != null && t >= AnticEnds) StopAntic(true);
+        if (Antic == null && !Asleep && !Capped && !Dry && !dragging && Saying == null && t >= NextAntic)
+            StartAntic(demo.Count > 0 ? demo.Dequeue() : Antics[rnd.Next(Antics.Length)]);
+        if (!Asleep && !Capped && Antic == null && t >= NextTalk) Talk();
         if (!dragging) Settle();
         Paint();
     }
@@ -189,7 +206,13 @@ public class App {
         int max = Math.Max(w.Left, w.Right - Size.Width);
         target = Math.Max(w.Left, Math.Min(max, target));
         At.X = Math.Max(w.Left, Math.Min(max, At.X));   // the screen may have changed under him
-        if (Asleep || Saying != null || Capped) return;
+        if (Antic == "pace") {
+            paceA = Math.Max(w.Left, Math.Min(max, paceA)); paceB = Math.Max(w.Left, Math.Min(max, paceB));
+            if (Math.Abs(target - At.X) <= 2) { At.X = target; if (--paceLegs <= 0) StopAntic(true); else target = target == paceA ? paceB : paceA; }
+            else { At.X += target > At.X ? 2 : -2; step++; }
+            return;
+        }
+        if (Asleep || Saying != null || Capped || Antic != null) return;
         if (Math.Abs(target - At.X) <= 2) { At.X = target; if (rnd.Next(240) == 0) target = rnd.Next(w.Left, max + 1); }
         else At.X += target > At.X ? 2 : -2;
         step++;
@@ -197,6 +220,17 @@ public class App {
     string PoseNow() {
         if (Asleep) return "sleep";
         if (Dry) return "dry";
+        if (Antic != null) {
+            int ms = (int)(now() - anticStart).TotalMilliseconds;
+            switch (Antic) {
+                case "pace": return step / 5 % 2 == 0 ? "walk1" : "walk2";
+                case "nap": return "nap";
+                case "irish": return ms / 190 % 2 == 0 ? "jig1" : "jig2";
+                case "russian": return ms / 240 % 2 == 0 ? "squat1" : "squat2";
+                case "pushups": return ms / 700 % 2 == 0 ? "push1" : "push2";
+                default: return ms / 900 % 2 == 0 ? "sit1" : "sit2";
+            }
+        }
         if (Saying != null) return (now().Millisecond / 250) % 2 == 0 ? "talk" : "idle";
         if (Math.Abs(target - At.X) > 2 && !Capped) return step / 5 % 2 == 0 ? "walk1" : "walk2";
         return now().Second % 5 == 0 && now().Millisecond < 180 ? "blink" : "idle";
@@ -205,16 +239,21 @@ public class App {
     void Paint() {
         string pose = PoseNow(), key = pose + At.X + "," + At.Y;
         if (key == drawn) return;
-        drawn = key; Pet.Draw(Pack.Pose(pose), Screenish(At), 255); PlaceBubble();
+        drawn = key; Bitmap b = Pack.Pose(pose);
+        Rectangle w = Shell.WorkArea(new Point(At.X + Size.Width / 2, At.Y + Size.Height / 2));
+        int x = At.X + Size.Width / 2 - b.Width / 2; x = Math.Max(w.Left, Math.Min(Math.Max(w.Left, w.Right - b.Width), x));
+        Drawn = new Rectangle(x, At.Y + Size.Height - b.Height, b.Width, b.Height);
+        Pet.Draw(b, Screenish(Drawn.Location), 255); PlaceBubble();
     }
     void PlaceBubble() {
         if (HideBubble || bubblePic == null) return;
         Rectangle w = Shell.WorkArea(At);
-        int x = Math.Max(w.Left, Math.Min(w.Right - bubblePic.Width, At.X + Size.Width / 2 - bubblePic.Width / 2));
-        Bubble.Draw(bubblePic, Screenish(new Point(x, Math.Max(w.Top, At.Y - bubblePic.Height))), 255);
+        Rectangle me = Drawn.Width > 0 ? Drawn : new Rectangle(At, Size);
+        int x = Math.Max(w.Left, Math.Min(w.Right - bubblePic.Width, me.X + me.Width / 2 - bubblePic.Width / 2));
+        Bubble.Draw(bubblePic, Screenish(new Point(x, Math.Max(w.Top, me.Y - bubblePic.Height))), 255);
     }
 
-    public void Grab(Point inside) { dragging = true; moved = false; grab = inside; lastDrip = At; }
+    public void Grab(Point inside) { if (Antic != null) StopAntic(false); dragging = true; moved = false; grab = inside; lastDrip = At; }
     public void DragTo(Point cursor) {
         Point p = new Point(cursor.X - grab.X, cursor.Y - grab.Y);
         if (!moved && Math.Abs(p.X - At.X) + Math.Abs(p.Y - At.Y) < 6) return;
@@ -229,7 +268,7 @@ public class App {
         if (!Capped) Say(Deck.Draw(moved ? "drag" : "click"));
     }
     public void Drip(Point at) {
-        if (!Pack.Drips || Shell.FullScreenApp) return;
+        if (!Pack.Drips || Full) return;
         if (Blots.Count >= MaxBlots) { Kill(Blots[0]); Blots.RemoveAt(0); }
         Blot b = new Blot(); b.Win = new Sprite(true); b.At = new Point(at.X - 22, at.Y - 22); b.Pic = Pictures.Blot(rnd, Pack.Ink, false);
         b.Dies = now().AddSeconds(60); Blots.Add(b); b.Win.Show(); Fade(b, now());
@@ -256,7 +295,7 @@ public class App {
     public void Refill() { Dry = false; sinceRefill = 0; HideWell(); Schedule(); Say(Deck.Draw("refill")); }
     public void ToggleCandle() {
         if (Candle) { LightLamps(); return; }
-        if (Shell.FullScreenApp) return;
+        if (Full) return;
         Candle = true; CandleEnds = now().AddMinutes(3);
         nightPic = Pictures.Night(Shell.WorkArea(Shell.Cursor).Size); Night.Show(); MoveNight(now());
         Pet.BringToFront(); Bubble.BringToFront(); Say(Deck.Draw("candle"));
@@ -267,7 +306,7 @@ public class App {
         Night.Draw(nightPic, Screenish(new Point(c.X - nightPic.Width / 2, c.Y - nightPic.Height / 2)), a);
     }
     public void LightLamps() { Candle = false; if (Night != null) Night.Hide(); if (nightPic != null) { nightPic.Dispose(); nightPic = null; } }
-    public void Cap() { Say(Deck.Draw("capped")); Capped = true; CapEnds = now().AddMinutes(4); }
+    public void Cap() { if (Antic != null) StopAntic(false); Say(Deck.Draw("capped")); Capped = true; CapEnds = now().AddMinutes(4); }
     void Show(Form f) {
         if (Papers.Count >= 3) { Form o = Papers[0]; o.Close(); }
         if (offscreen) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-9000, -9000); f.ShowInTaskbar = false; }
@@ -277,20 +316,51 @@ public class App {
     public void OpenForm() { Show(new FormWindow(Pack.Name, Pack.Of("clerk"))); Say(Deck.Draw("form")); }
     void ClosePapers() { foreach (Form f in Papers.ToArray()) f.Close(); Papers.Clear(); }
 
+    void ScheduleAntic() { NextAntic = now().AddSeconds(rnd.Next(180, 481)); }
+    public void Demo() { demo.Clear(); foreach (string a in Antics) demo.Enqueue(a); NextAntic = now().AddSeconds(4); }
+    public void StartAntic(string a) {
+        if (Ended || Asleep || Capped || Dry || dragging || Full || Array.IndexOf(Antics, a) < 0) return;
+        if (Antic != null) StopAntic(false);
+        Antic = a; anticStart = now(); AnticEnds = anticStart.AddSeconds(a == "nap" ? rnd.Next(20, 41) : a == "irish" ? 6.4 : a == "russian" ? 8 : 10);   // dances last as long as their tune
+        if (a == "pace") {
+            Rectangle w = Shell.WorkArea(new Point(At.X + Size.Width / 2, At.Y)); int max = Math.Max(w.Left, w.Right - Size.Width);
+            paceA = At.X; paceB = At.X + 160 <= max ? At.X + 160 : Math.Max(w.Left, At.X - 160);
+            target = paceB; paceLegs = 4; AnticEnds = anticStart.AddSeconds(40);
+        }
+        if (a == "irish" || a == "russian") { Silence(); if (!Set.Mute) Shell.Clip(Sounds.Accordion(a == "russian")); }
+        else Say(Deck.Draw(a == "pushups" || a == "situps" ? "exercise" : a));
+        drawn = ""; Paint();
+    }
+    public void StopAntic(bool finished) {
+        string a = Antic; if (a == null) return;
+        Antic = null; target = At.X; AnticsDone++; ScheduleAntic(); drawn = "";
+        if (demo.Count > 0) NextAntic = now().AddSeconds(3);
+        if (!finished) { Shell.Hush(); return; }
+        if (a == "irish" || a == "russian") Say(Deck.Draw(a));
+        if (NextTalk < now().AddSeconds(20)) NextTalk = now().AddSeconds(20);
+    }
+
+    // Ctrl+Alt+Q: every Office program leaves.
+    public void Quit() { if (Ended) return; if (Holder) Shell.BroadcastLeave(); End(); }
     // Every exit ends here. Safe to call twice, and from a crash handler.
     public void End() {
         if (Ended) return;
         Ended = true; ending = true;
         if (timer != null) timer.Stop();
-        Action[] steps = { delegate { Shell.UnregisterPanic(host.Handle); }, Silence, ClosePapers, ClearBlots, LightLamps,
+        Action[] steps = { delegate { if (Holder) Shell.UnregisterPanic(host.Handle); Holder = false; }, Silence, ClosePapers, ClearBlots, LightLamps,
             delegate { Set.Save(setPath); }, delegate { foreach (Sprite s in new[] { Pet, Bubble, Night, Well }) if (s != null) { s.Close(); s.Dispose(); } },
             delegate { Shell.Dispose(); }, delegate { host.Dispose(); } };
         foreach (Action a in steps) try { a(); } catch (Exception) { }
         if (OnEnd != null) OnEnd();
     }
     class Host : Form {
-        readonly App a; public Host(App app) { a = app; ShowInTaskbar = false; }
-        protected override void WndProc(ref Message m) { if (m.Msg == 0x312) { a.End(); return; } base.WndProc(ref m); }
+        // Never shown. ShowInTaskbar = false would give it a hidden owner, and the Office leave broadcast skips owned windows.
+        readonly App a; public Host(App app) { a = app; }
+        protected override void WndProc(ref Message m) {
+            if (m.Msg == 0x312) { a.Quit(); return; }
+            if (m.Msg != 0 && m.Msg == a.Shell.LeaveMessage) { a.End(); return; }
+            base.WndProc(ref m);
+        }
     }
 }
 
@@ -319,7 +389,9 @@ static class Program {
             Application.ThreadException += delegate { Crash(); }; AppDomain.CurrentDomain.UnhandledException += delegate { Crash(); };
             app = new App(new RealShell(), new Library(dir, BuiltInPack()), dir, new Random(), delegate { return DateTime.Now; }, false);
             app.OnEnd += delegate { Application.ExitThread(); };
+            bool show = Array.IndexOf(args, "/antics") >= 0;
             if (!app.Start(true)) { MessageBox.Show("Ctrl+Alt+Q is in use by another program (BigLetters95, perhaps), so the emergency exit is blocked. He will not enter a room without one.", "Quillington's Desktop Companion"); return; }
+            if (show && !app.Ended) app.Demo();
             if (!app.Ended) Application.Run();
             GC.KeepAlive(m);
         }

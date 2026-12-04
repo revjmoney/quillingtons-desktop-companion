@@ -10,11 +10,16 @@ using System.Windows.Forms;
 
 class FakeShell : IShell {
     public Point Cur = new Point(400, 300); public int Idle; public bool Full, Panic = true, Disposed, Confirmed = true, SpeakOk, ClipOk = true;
+    public bool OfficeHeld; public int Broadcasts, Held;
+    public bool OfficeHolds() { return OfficeHeld; }
+    public void HoldOffice() { Held++; }
+    public void BroadcastLeave() { Broadcasts++; }
+    public int LeaveMessage { get { return 0xC0DE; } }
     public int Registered, Scratches, Clips, Speeches, Pages; public string Told, Pick; public ContextMenuStrip Menu;
     public Rectangle Area = new Rectangle(0, 0, 1536, 824);
     public Point Cursor { get { return Cur; } }
     public int IdleSeconds { get { return Idle; } }
-    public bool FullScreenApp { get { return Full; } }
+    public Point FullAsked; public bool FullScreen(Point p) { FullAsked = p; return Full; }
     public Rectangle WorkArea(Point p) { return p.X < 0 ? new Rectangle(-1360, 0, 1360, 728) : Area; }
     public bool RegisterPanic(IntPtr h) { if (Panic) Registered++; return Panic; }
     public void UnregisterPanic(IntPtr h) { Registered--; }
@@ -63,6 +68,7 @@ static class Tests {
             Ok(A.Pet.IsDisposed && A.Bubble.IsDisposed && A.Night.IsDisposed && A.Well.IsDisposed && A.Blots.Count == 0 && A.Papers.Count == 0, what + ": no window left");
             Application.DoEvents(); Ok(Application.OpenForms.Count == 0, what + ": no open forms");
         }
+        public void Leave() { FieldInfo f = typeof(App).GetField("host", BindingFlags.NonPublic | BindingFlags.Instance); Form h = (Form)f.GetValue(A); SendMessage(h.Handle, 0xC0DE, IntPtr.Zero, IntPtr.Zero); }
         public void Panic() { FieldInfo f = typeof(App).GetField("host", BindingFlags.NonPublic | BindingFlags.Instance); Form h = (Form)f.GetValue(A); SendMessage(h.Handle, 0x312, (IntPtr)95, IntPtr.Zero); }
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
@@ -136,14 +142,19 @@ static class Tests {
             case 8: g.A.Grab(new Point(10, 10)); g.A.DragTo(new Point(100, 100)); break;
             case 9: g.S.Full = true; g.A.Tick(); break;
             case 10: g.A.InstallFile(doorstop); break;
+            case 11: g.A.StartAntic("irish"); Ok(g.A.Antic == "irish", "dancing"); break;
         }
     }
     static void Exits() {
-        for (int s = 0; s <= 10; s++) {
+        for (int s = 0; s <= 11; s++) {
             Rig g = new Rig(null); g.Go(); State(g, s); g.Panic(); g.Gone("panic in state " + s); g.A.End();
             g = new Rig(null); g.Go(); State(g, s); g.Click("Dismiss"); g.Gone("dismiss in state " + s);
             g = new Rig(null); g.Go(); State(g, s); g.A.Pet.Close(); Application.DoEvents(); g.Gone("close in state " + s);
         }
+        Rig h = new Rig(null); h.Go(); Ok(h.A.Holder && h.S.Held == 1, "holds the shared key"); h.Panic(); Ok(h.S.Broadcasts == 1, "tells the other Office programs to leave"); h.Gone("shared quit");
+        Rig l = new Rig(null); l.S.Panic = false; l.S.OfficeHeld = true; l.Go(); Ok(!l.A.Holder, "starts as a listener beside another Office program");
+        l.Run(3); Ok(!l.A.Holder, "listener waits"); l.S.Panic = true; l.Run(3); Ok(l.A.Holder && l.S.Held == 1, "listener takes over the key when it is free"); l.Panic(); l.Gone("after takeover");
+        l = new Rig(null); l.S.Panic = false; l.S.OfficeHeld = true; l.Go(); l.Leave(); l.Gone("leave message from another Office program");
         Rig n = new Rig(null); n.S.Panic = false; n.A = new App(n.S, n.L, n.D, new Random(1), delegate { return clock; }, true); Ok(!n.A.Start(false) && n.A.Pet == null && n.S.Menu == null, "no panic key, no start");
     }
     static void Overlays() {
@@ -171,6 +182,34 @@ static class Tests {
         g.A.Cap(); int q = g.S.Scratches; g.Run(238); Ok(g.S.Scratches == q, "capped is quiet"); g.Run(4); Ok(g.A.Papers.Count == 1, "then a letter"); g.A.End();
         g = new Rig(null); g.Go(); q = g.S.Scratches; g.Run(361); Ok(g.S.Scratches > q, "speaks within six minutes"); g.A.End();
     }
+    static void Antics() {
+        Pack p = Pack.Read(Program.BuiltInPack());
+        foreach (string pose in new[] { "nap", "jig1", "jig2", "squat1", "squat2", "push1", "push2", "sit1", "sit2" }) Ok(p.Art.ContainsKey(pose), "has pose " + pose);
+        foreach (string s in new[] { "pace", "nap", "irish", "russian", "exercise" }) Ok(p.Of(s).Count > 0, "has lines for " + s);
+        byte[] j = Sounds.Accordion(false), r = Sounds.Accordion(true);
+        Ok(Voice.IsWav(j) && Voice.IsWav(r), "tunes are plain wav"); Ok(j.Length / 44100.0 > 5.5 && j.Length / 44100.0 < 7.5 && r.Length / 44100.0 > 6.5 && r.Length / 44100.0 < 9.5, "tunes last a few seconds");
+        Rig g = new Rig(null); g.Go(); g.Run(10); int c;
+        Ok(g.Find("Irish jig") != null && g.Find("Sit-ups") != null, "antics in the menu");
+        foreach (string a in App.Antics) {
+            c = g.S.Clips; g.Click(a == "pace" ? "Pace" : a == "nap" ? "Nap" : a == "irish" ? "Irish" : a == "russian" ? "Russian" : a == "pushups" ? "Push" : "Sit");
+            Ok(g.A.Antic == a, a + " starts"); if (a == "irish" || a == "russian") Ok(g.S.Clips == c + 1, a + " plays music");
+            HashSet<string> seen = new HashSet<string>(); int startX = g.A.At.X, far = 0;
+            for (int i = 0; i < 900 && g.A.Antic != null; i++) { clock = clock.AddMilliseconds(50); g.A.Tick(); seen.Add(g.A.Drawn.Size.ToString() + g.A.Drawn.Y); far = Math.Max(far, Math.Abs(g.A.At.X - startX));
+                Rectangle w = g.S.Area; Ok(g.A.Drawn.Left >= w.Left && g.A.Drawn.Right <= w.Right && g.A.Drawn.Bottom == w.Bottom, a + " drawn on screen, on the floor"); }
+            Ok(g.A.Antic == null, a + " ends by itself"); if (a == "pace") Ok(far >= 100, "pacing moves"); else Ok(seen.Count >= 1, a + " drawn");
+            g.Run(30);
+        }
+        g.A.Set.Mute = true; c = g.S.Clips; g.A.StartAntic("russian"); Ok(g.S.Clips == c, "mute silences the music"); g.A.Grab(new Point(5, 5)); Ok(g.A.Antic == null, "picking him up stops it"); g.A.Drop(); g.A.Set.Mute = false;
+        g.A.StartAntic("nap"); g.A.Cap(); Ok(g.A.Antic == null, "quiet stops it"); g.Run(250);
+        g.A.StartAntic("situps"); g.S.Idle = 400; g.A.Tick(); Ok(g.A.Antic == null && g.A.Asleep, "real sleep stops it"); g.S.Idle = 0; g.A.Tick();
+        g.A.StartAntic("pushups"); g.S.Full = true; g.A.Tick(); Ok(g.A.Antic == null, "full screen stops it"); g.A.StartAntic("nap"); Ok(g.A.Antic == null, "none during full screen"); g.S.Full = false; g.A.Tick();
+        g.A.StartAntic("cartwheel"); Ok(g.A.Antic == null, "unknown antic ignored");
+        int done = g.A.AnticsDone; g.Run(600); Ok(g.A.AnticsDone > done, "does one by himself within ten minutes");
+        Ok(g.S.FullAsked.X >= g.A.At.X && g.S.FullAsked.X <= g.A.At.X + 118, "full screen checked where he stands");
+        g.A.Grab(new Point(5, 5)); g.A.DragTo(new Point(1500, 800)); g.A.Drop(); g.Run(5); g.A.StartAntic("nap"); g.Run(1); Ok(g.A.Drawn.Right <= g.S.Area.Right, "lying down at the edge stays on screen"); g.A.End(); g.Gone("antics");
+        g = new Rig(null); g.Go(); g.A.Demo(); done = g.A.AnticsDone; for (int i = 0; i < 4000 && g.A.AnticsDone < done + 6; i++) { clock = clock.AddMilliseconds(100); g.A.Tick(); } Ok(g.A.AnticsDone == done + 6, "show runs all six"); g.A.End();
+        g = new Rig(null); g.Go(); g.A.InstallFile(doorstop); foreach (string a in App.Antics) { g.A.StartAntic(a); g.Run(45); } Ok(g.A.Pack.Id == "doorstop" && g.A.Antic == null, "a pack without antic pictures still works"); g.A.End();
+    }
     static void Source(string root) {
         string all = ""; foreach (string f in Directory.GetFiles(Path.Combine(root, "src"), "*.cs")) all += File.ReadAllText(f);
         foreach (string bad in new[] { "SetWindowsHook", "GetAsyncKeyState", "GetKeyState", "GetKeyboardState", "RegisterRawInput", "CopyFromScreen", "BitBlt", "PrintWindow", "Clipboard", "System.Net", "WebClient", "HttpClient", "Assembly.Load", "Registry", "keybd_event", "SendInput" }) Ok(all.IndexOf(bad) < 0, "source never uses " + bad);
@@ -188,8 +227,8 @@ static class Tests {
         doorstop = a[0]; clock = new DateTime(2026, 12, 1, 14, 0, 0); Application.EnableVisualStyles(); Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         dir = Path.Combine(Path.GetTempPath(), "quill_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); string n = doorstop; doorstop = Path.Combine(dir, "doorstop.companion"); File.Copy(n, doorstop);
         try { if (a.Length > 2) { Shots(a[2]); return 0; }
-            Action[] all = { Hostile, Voices, Switching, Exits, Overlays, Places, Talking, delegate { Source(a[1]); } };
-            string[] names = { "Hostile", "Voices", "Switching", "Exits", "Overlays", "Places", "Talking", "Source" };
+            Action[] all = { Hostile, Voices, Switching, Exits, Overlays, Places, Talking, Antics, delegate { Source(a[1]); } };
+            string[] names = { "Hostile", "Voices", "Switching", "Exits", "Overlays", "Places", "Talking", "Antics", "Source" };
             for (int i = 0; i < all.Length; i++) { try { all[i](); } catch (Exception e) { fails++; Console.WriteLine("FAIL " + names[i] + ": " + e); } Console.WriteLine("ran " + names[i]); }
         } finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
         Console.WriteLine(passes + " passed, " + fails + " failed"); return fails == 0 ? 0 : 1;

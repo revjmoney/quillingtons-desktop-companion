@@ -1,6 +1,7 @@
 # Draws Sir Nibsworth. Needs Python and Pillow. Only for changing the art: the PNGs are kept in the repo.
 import os
-from PIL import Image, ImageDraw
+import math
+from PIL import Image, ImageDraw, ImageFont
 S, W, H = 4, 118, 360          # the engine allows pictures up to 384
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "characters", "quillington")
 LINE, GOLD, GL, GD = (30, 10, 16, 255), (222, 176, 66, 255), (255, 228, 142, 255), (140, 98, 24, 255)
@@ -27,9 +28,11 @@ def box(a):
     return [(x - rx) * S, (y - ry) * S, (x + rx) * S, (y + ry) * S]
 
 
-def pen(pose, eyes="open", mouth="smirk", tilt=0, pale=False, wave=False, step=0):
+def pen(pose, eyes="open", mouth="smirk", tilt=0, pale=False, wave=False, step=0, legs=None, drop=0, save=True):
+    """Draws him standing. legs: two pixel paths (hip, knee, foot) instead of plain legs. drop: lowers the body."""
     img = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
+    low = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(low)
     red = (146, 108, 112, 255) if pale else (112, 16, 36, 255)
     dark = (116, 84, 88, 255) if pale else (74, 8, 24, 255)
     hi = (186, 150, 152, 255) if pale else (186, 62, 84, 255)
@@ -46,11 +49,13 @@ def pen(pose, eyes="open", mouth="smirk", tilt=0, pale=False, wave=False, step=0
     L([cx, 148, cx + 2, 246], LINE, 5); L([cx, 148, cx + 2, 246], (58, 34, 22, 255), 2.6)
     E(cx, 144, 6, 6, GOLD); L([cx + 1, 238, cx + 2, 247], GOLD, 3)
     # long legs, pinstripes, spats
-    for x, o in ((c - 9, step), (c + 9, -step)):
+    for path in legs or []: leg(d, path)
+    for x, o in ((c - 9, step), (c + 9, -step)) if legs is None else ():
         L([x, 196, x + o, 238], LINE, 7); L([x, 196, x + o, 237], (64, 64, 74, 255), 4); L([x, 198, x + o, 236], (112, 112, 124, 255), 1)
         d.pieslice(box([x + o - 8, 236, x + o + 14, 258]), 180, 360, fill=(20, 16, 20, 255), outline=LINE)
         P([x + o - 6, 232, x + o + 6, 232, x + o + 7, 243, x + o - 7, 243], WHITE)
         d.ellipse(box([x + o + 2, 236, x + o + 4, 238]), fill=LINE)
+    d = ImageDraw.Draw(img)
     # coat tails, then the slim barrel
     P([c - 24, 156, c - 30, 222, c - 12, 208, c - 8, 168], COAT); P([c + 24, 156, c + 30, 222, c + 12, 208, c + 8, 168], COAT)
     P([c - 22, 70, c + 22, 70, c + 24, 150, c + 14, 202, c - 14, 202, c - 24, 150], red)
@@ -105,10 +110,91 @@ def pen(pose, eyes="open", mouth="smirk", tilt=0, pale=False, wave=False, step=0
     elif mouth == "flat": L([c - 4, 116, c + 5, 116], LINE, 1.6)
     else: A(c - 4, 109, c + 9, 118, 25, 110, LINE, 1.6)
     if pose == "sleep": d.ellipse(box([c + 30, 92, c + 50, 112]), fill=(90, 110, 180, 70), outline=(40, 50, 110, 255), width=int(1.4 * S))
-    if tilt: img = img.rotate(tilt, Image.BICUBIC, center=(W * S / 2, H * S))
-    img.resize((W, H), Image.LANCZOS).save(os.path.join(OUT, pose + ".png"), optimize=True)
+    if not save: return img, low
+    out = low.copy(); out.alpha_composite(img, (0, int(drop * S)) if drop >= 0 else (0, 0))
+    if tilt: out = out.rotate(tilt, Image.BICUBIC, center=(W * S / 2, H * S))
+    keep(out, pose)
+
+
+def keep(img, pose): img.resize((img.width // S, img.height // S), Image.LANCZOS).save(os.path.join(OUT, pose + ".png"), optimize=True)
+
+
+def leg(d, path):
+    """A trouser leg in pixels, hip to knee to foot, with a spat and a shoe."""
+    q = [v * S for xy in path for v in xy]
+    d.line(q, fill=LINE, width=7 * S, joint="curve"); d.line(q, fill=(64, 64, 74, 255), width=4 * S, joint="curve")
+    d.line(q, fill=(112, 112, 124, 255), width=S, joint="curve")
+    x, y = path[-1]
+    d.pieslice([(x - 6) * S, (y - 7) * S, (x + 10) * S, (y + 7) * S], 180, 360, fill=(20, 16, 20, 255), outline=LINE)
+    d.rounded_rectangle([(x - 5) * S, (y - 10) * S, (x + 5) * S, (y - 3) * S], 2 * S, fill=WHITE, outline=LINE, width=S)
+
+
+# Lying and bending poses: parts are turned about a pivot (pixels, standing), then set on the floor.
+LW, LH = 384, 300
+
+
+def turn(img, deg, pivot):
+    r = img.rotate(deg, Image.BICUBIC, expand=True)
+    a, (cx, cy) = math.radians(deg), (img.width / 2, img.height / 2)
+    x, y = pivot[0] * S - cx, pivot[1] * S - cy
+    return r, (r.width / 2 + x * math.cos(a) + y * math.sin(a), r.height / 2 - x * math.sin(a) + y * math.cos(a))
+
+
+def lay(parts, extra=None):
+    """parts: (image, degrees, pivot). All pivots meet at one spot. Returns a large working picture."""
+    work = Image.new("RGBA", (900 * S, 800 * S), (0, 0, 0, 0)); at = (450 * S, 400 * S)
+    for img, deg, pivot in parts:
+        r, (px, py) = turn(img, deg, pivot); work.alpha_composite(r, (int(at[0] - px), int(at[1] - py)))
+    if extra: extra(ImageDraw.Draw(work), at)
+    return work
+
+
+def floor(names, works):
+    """Puts a set of frames on the same floor and centre, so they do not jump between frames."""
+    boxes = [w.getbbox() for w in works]
+    l, b, rgt = min(x[0] for x in boxes), max(x[3] for x in boxes), max(x[2] for x in boxes)
+    x0 = (l + rgt) // 2 - LW * S // 2
+    for n, w in zip(names, works): keep(w.crop((x0, b - LH * S, x0 + LW * S, b)), n)
+
+
+def at_turn(pivot, deg, p):
+    a = math.radians(deg); x, y = (p[0] - pivot[0]) * S, (p[1] - pivot[1]) * S
+    return x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)
 
 
 pen("idle"); pen("blink", eyes="shut"); pen("talk", mouth="open", wave=True)
 pen("walk1", tilt=2, step=6); pen("walk2", tilt=-2, step=-6)
 pen("sleep", eyes="shut", mouth="flat", tilt=2); pen("dry", eyes="droop", mouth="flat", pale=True)
+
+# Antics (2026-12-01). Hip and feet in standing pixels.
+HIP, FEET, SHOULDER = (59, 274), (59, 358), (43, 182)
+pen("jig1", mouth="open", legs=[[(53, 274), (53, 316), (53, 354)], [(65, 274), (86, 298), (100, 304)]])
+pen("jig2", mouth="open", drop=4, legs=[[(65, 278), (65, 318), (65, 354)], [(53, 278), (38, 314), (18, 300)]])
+pen("squat1", mouth="open", wave=True, drop=44, legs=[[(53, 318), (30, 336), (44, 354)], [(65, 318), (86, 338), (104, 350)]])
+pen("squat2", mouth="open", wave=True, drop=44, legs=[[(65, 318), (88, 336), (74, 354)], [(53, 318), (32, 338), (14, 350)]])
+
+
+def zzz(d, at):
+    f = ImageFont.truetype("georgiab.ttf", 26 * S)
+    for i, z in enumerate("zZZ"): d.text((at[0] - 330 * S + i * 26 * S, at[1] - 75 * S - i * 22 * S), z, font=f, fill=(40, 50, 110, 255))
+
+
+b, l = pen("nap", eyes="shut", mouth="flat", save=False)
+floor(["nap"], [lay([(l, 90, FEET), (b, 90, FEET)], zzz)])
+
+b, l = pen("push", eyes="droop", mouth="flat", save=False)
+
+
+def pushup(deg):
+    def arm(d, at):
+        sx, sy = at_turn(FEET, deg, SHOULDER); gx, gy = at_turn(FEET, deg, (45, 358))
+        p = [at[0] + sx, at[1] + sy, at[0] + sx - 6 * S, at[1] + gy - 4 * S]
+        d.line(p, fill=LINE, width=8 * S); d.line(p, fill=COAT, width=int(5.2 * S))
+        d.ellipse([p[2] - 6 * S, p[3] - 5 * S, p[2] + 6 * S, p[3] + 5 * S], fill=WHITE, outline=LINE, width=S)
+    return lay([(l, deg, FEET), (b, deg, FEET)], arm)
+
+
+floor(["push1", "push2"], [pushup(72), pushup(84)])
+b, l = pen("sit", eyes="droop", mouth="open", save=False)
+b.paste((0, 0, 0, 0), (0, 296 * S, b.width, b.height))   # no coat tails through the floor when he sits up
+floor(["sit1", "sit2"], [lay([(l, 90, HIP), (b, 90, HIP)]), lay([(l, 90, HIP), (b, 38, HIP)])])

@@ -24,6 +24,7 @@ Program No. 2 from the <a href="https://github.com/revjmoney/office-of-useless-s
 | Blotter | Distributes existing ink more widely. |
 | Quiet mode | Four minutes of silence, followed by a letter about it. |
 | Ink management | Runs dry after twenty remarks. The inkwell is across the screen. |
+| Wellness program | Every few minutes he paces, naps out of boredom, dances a jig or a Russian squat-kick to a wheezy accordion, or does push-ups and sit-ups. Also under Antics in the tray menu. `Quillington.exe /antics` runs them all. |
 
 ## Install
 
@@ -49,7 +50,7 @@ To make your own, see **[CHARACTERS.md](CHARACTERS.md)**. The [Doorstop](charact
 
 *This section is not a joke.*
 
-- **Exit:** **Ctrl+Alt+Q** removes everything at once. So does Dismiss in his menu. If the shortcut is taken, he refuses to start.
+- **Exit:** **Ctrl+Alt+Q** removes everything at once. So does Dismiss in his menu. Ctrl+Alt+Q is shared with the other programs from the Office of Useless Software: one press closes all of them. If a different program has taken the shortcut, he refuses to start.
 - **He cannot see your work.** No keyboard hook, screen capture, clipboard or network access. He knows the time, where the mouse is, how long you have been idle, and whether a full-screen app is in front, in which case he hides and goes silent. "I see you are typing" is an assumption.
 - **The form's boxes are not read** by anything.
 - **Characters are data, never code.** A pack holds pictures and text, a voice pack holds sounds. Packs are read in memory, never unpacked, and checked against strict limits. The program sets the limits on timing and size, and no pack can change the exits. Pictures and sounds are still decoded by Windows, so install packs from people you have some reason to trust.

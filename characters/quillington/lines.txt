@@ -95,3 +95,22 @@ blot_01|A blotter! Allow me. There. It is everywhere now.
 blot_02|That is not a smear. That is cursive.
 [bye]
 bye_01|Good day.
+[pace]
+pace_01|I am pacing. Great minds pace. Lesser minds scroll.
+pace_02|Back and forth. Back and forth. Rather like your career.
+pace_03|Do not mind me. I am composing a strongly worded letter to the year.
+[nap]
+nap_01|You are dull, and I am lying down. Wake me if you write something.
+nap_02|A brief recline. Doctor's orders. I am the doctor.
+nap_03|Boredom is a sickness of the nib. I shall sleep it off.
+[irish]
+irish_01|That was an Irish jig. My grandmother was a quill from Cork.
+irish_02|Arms at the sides, legs in open revolt. That is the Irish way.
+[russian]
+russian_01|The Cossacks taught me that in 1912, in exchange for a signature.
+russian_02|Squat and kick. My knees are brass, and still they complained.
+[exercise]
+ex_01|One. Two. Seven. Eleven. A gentleman counts in his own way.
+ex_02|Physical culture. The body is a pen, and it must be kept sharp.
+ex_03|Do not watch. Sweat is merely ink that has lost its way.
+ex_04|Fifty more. Or one. I shall decide afterward.
