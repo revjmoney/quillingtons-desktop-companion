@@ -10,7 +10,8 @@ using System.Windows.Forms;
 
 class FakeShell : IShell {
     public Point Cur = new Point(400, 300); public int Idle; public bool Full, Panic = true, Disposed, Confirmed = true, SpeakOk, ClipOk = true;
-    public bool OfficeHeld; public int Broadcasts, Held;
+    public bool OfficeHeld, Quiet; public int Broadcasts, Held, QuietChecks;
+    public bool OfficeQuiet() { QuietChecks++; return Quiet; }
     public bool OfficeHolds() { return OfficeHeld; }
     public void HoldOffice() { Held++; }
     public void BroadcastLeave() { Broadcasts++; }
@@ -210,6 +211,34 @@ static class Tests {
         g = new Rig(null); g.Go(); g.A.Demo(); done = g.A.AnticsDone; for (int i = 0; i < 4000 && g.A.AnticsDone < done + 6; i++) { clock = clock.AddMilliseconds(100); g.A.Tick(); } Ok(g.A.AnticsDone == done + 6, "show runs all six"); g.A.End();
         g = new Rig(null); g.Go(); g.A.InstallFile(doorstop); foreach (string a in App.Antics) { g.A.StartAntic(a); g.Run(45); } Ok(g.A.Pack.Id == "doorstop" && g.A.Antic == null, "a pack without antic pictures still works"); g.A.End();
     }
+    // The Department of Quiet Hours (Office No. 7).
+    static void QuietHours() {
+        Rig g = new Rig(null); g.Go(); g.Run(30);
+        g.S.Quiet = true; g.Run(30);
+        Ok(g.A.Asleep && g.A.QuietSleep && g.A.Saying == null, "quiet: he dozes off");
+        Func<int> noise = delegate { return g.S.Clips + g.S.Scratches + g.S.Speeches; };
+        int n0 = noise(), done = g.A.AnticsDone, checks = g.S.QuietChecks;
+        g.Run(3 * 3600);
+        Ok(noise() == n0 && g.A.AnticsDone == done && g.A.Saying == null && g.A.Papers.Count == 0, "quiet: three hours without a word or an antic");
+        Ok(g.S.QuietChecks - checks <= 3 * 3600 + 5, "asks at most once a second (" + (g.S.QuietChecks - checks) + ")");
+        g.A.StartAntic("pushups"); Ok(g.A.Antic == "pushups" && !g.A.Asleep, "an antic you ask for: he gets up for it");
+        g.Run(20); Ok(g.A.Antic == null && g.A.Asleep && g.A.QuietSleep, "then dozes off again");
+        g.A.Demo(); int d0 = g.A.AnticsDone; g.Run(600); Ok(g.A.AnticsDone >= d0 + 6, "quiet: the show you ask for still runs (" + (g.A.AnticsDone - d0) + ")");
+        g.Run(60); Ok(g.A.Asleep, "asleep again after the show");
+        g.A.Cap(); g.Run(300); Ok(g.A.Papers.Count == 0 && g.A.Capped, "quiet: the sealed letter waits");
+        g.S.Quiet = false; g.Run((int)App.QuietGrace - 5);
+        Ok(g.A.Asleep, "still asleep for 2 minutes after quiet");
+        g.A.Capped = false; int n1 = noise(); g.Run(10);
+        Ok(!g.A.Asleep && noise() == n1 && g.A.Saying == null, "wakes without a word");
+        int talks = noise(); g.Run(1800); Ok(noise() > talks, "talks again later");
+        g.A.End(); g.Gone("quiet");
+
+        g = new Rig(null); g.Go(); g.Run(30); g.S.Quiet = true; g.Run(5); g.A.Cap(); g.Run(300);
+        g.S.Quiet = false; g.Run((int)App.QuietGrace + 5);
+        Ok(g.A.Papers.Count == 1, "the letter comes once quiet is over");
+        g.A.End(); g.Gone("letter");
+    }
+
     static void Source(string root) {
         string all = ""; foreach (string f in Directory.GetFiles(Path.Combine(root, "src"), "*.cs")) all += File.ReadAllText(f);
         foreach (string bad in new[] { "SetWindowsHook", "GetAsyncKeyState", "GetKeyState", "GetKeyboardState", "RegisterRawInput", "CopyFromScreen", "BitBlt", "PrintWindow", "Clipboard", "System.Net", "WebClient", "HttpClient", "Assembly.Load", "Registry", "keybd_event", "SendInput" }) Ok(all.IndexOf(bad) < 0, "source never uses " + bad);
@@ -227,8 +256,8 @@ static class Tests {
         doorstop = a[0]; clock = new DateTime(2026, 12, 1, 14, 0, 0); Application.EnableVisualStyles(); Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         dir = Path.Combine(Path.GetTempPath(), "quill_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); string n = doorstop; doorstop = Path.Combine(dir, "doorstop.companion"); File.Copy(n, doorstop);
         try { if (a.Length > 2) { Shots(a[2]); return 0; }
-            Action[] all = { Hostile, Voices, Switching, Exits, Overlays, Places, Talking, Antics, delegate { Source(a[1]); } };
-            string[] names = { "Hostile", "Voices", "Switching", "Exits", "Overlays", "Places", "Talking", "Antics", "Source" };
+            Action[] all = { Hostile, Voices, Switching, Exits, Overlays, Places, Talking, Antics, QuietHours, delegate { Source(a[1]); } };
+            string[] names = { "Hostile", "Voices", "Switching", "Exits", "Overlays", "Places", "Talking", "Antics", "QuietHours", "Source" };
             for (int i = 0; i < all.Length; i++) { try { all[i](); } catch (Exception e) { fails++; Console.WriteLine("FAIL " + names[i] + ": " + e); } Console.WriteLine("ran " + names[i]); }
         } finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
         Console.WriteLine(passes + " passed, " + fails + " failed"); return fails == 0 ? 0 : 1;

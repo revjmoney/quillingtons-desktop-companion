@@ -188,15 +188,19 @@ public class App {
             else if (!full) Fade(Blots[i], t);
         if (Candle && t >= CandleEnds) LightLamps();
         if (Candle) MoveNight(t);
-        if (Capped && t >= CapEnds) { Capped = false; Line l = Deck.Draw("letter"); if (l != null && !full) Paper("A letter, sealed in wax", l.Text, "Break the seal"); Schedule(); }
+        bool hush = Hushed(t);
+        if (Capped && t >= CapEnds && !hush) { Capped = false; Line l = Deck.Draw("letter"); if (l != null && !full) Paper("A letter, sealed in wax", l.Text, "Break the seal"); Schedule(); }
         if (full) return;
         bool idle = Shell.IdleSeconds >= 300;
-        if (idle && !Asleep) { Asleep = true; if (Antic != null) StopAntic(false); if (!Capped) Say(Deck.Draw("sleep")); }
-        else if (!idle && Asleep) { Asleep = false; if (!Capped) Say(Deck.Draw("wake")); Schedule(); }
+        // Quiet hours: he dozes off without a word, and gets up only for something you ask of him.
+        bool sleepy = idle || (hush && Antic == null && Saying == null && !dragging);
+        if (Asleep && hush) QuietSleep = true;
+        if (sleepy && !Asleep) { Asleep = true; QuietSleep = hush; if (Antic != null) StopAntic(false); if (!Capped && !hush) Say(Deck.Draw("sleep")); }
+        else if (!sleepy && Asleep) { Asleep = false; bool q = QuietSleep; QuietSleep = false; if (!Capped && !q) Say(Deck.Draw("wake")); Schedule(); if (q) ScheduleAntic(); }
         if (Antic != null && t >= AnticEnds) StopAntic(true);
-        if (Antic == null && !Asleep && !Capped && !Dry && !dragging && Saying == null && t >= NextAntic)
+        if (Antic == null && (!Asleep || (QuietSleep && demo.Count > 0)) && !Capped && !Dry && !dragging && Saying == null && t >= NextAntic && (!hush || demo.Count > 0))
             StartAntic(demo.Count > 0 ? demo.Dequeue() : Antics[rnd.Next(Antics.Length)]);
-        if (!Asleep && !Capped && Antic == null && t >= NextTalk) Talk();
+        if (!Asleep && !Capped && Antic == null && t >= NextTalk && !hush) Talk();
         if (!dragging) Settle();
         Paint();
     }
@@ -316,10 +320,23 @@ public class App {
     public void OpenForm() { Show(new FormWindow(Pack.Name, Pack.Of("clerk"))); Say(Deck.Draw("form")); }
     void ClosePapers() { foreach (Form f in Papers.ToArray()) f.Close(); Papers.Clear(); }
 
+    // The Department of Quiet Hours: asked at most once a second; quiet lasts 2 minutes past what it says.
+    public const double QuietGrace = 120;
+    public bool QuietSleep, QuietNow; DateTime quietChecked, quietEnded;
+    public bool Hushed(DateTime t) {
+        if ((t - quietChecked).TotalSeconds >= 1 || t < quietChecked) {
+            quietChecked = t; bool q = false;
+            try { q = Shell.OfficeQuiet(); } catch (Exception) { }
+            if (QuietNow && !q) quietEnded = t;
+            QuietNow = q;
+        }
+        return QuietNow || (t - quietEnded).TotalSeconds < QuietGrace && t >= quietEnded;
+    }
     void ScheduleAntic() { NextAntic = now().AddSeconds(rnd.Next(180, 481)); }
     public void Demo() { demo.Clear(); foreach (string a in Antics) demo.Enqueue(a); NextAntic = now().AddSeconds(4); }
     public void StartAntic(string a) {
-        if (Ended || Asleep || Capped || Dry || dragging || Full || Array.IndexOf(Antics, a) < 0) return;
+        if (Ended || (Asleep && !QuietSleep) || Capped || Dry || dragging || Full || Array.IndexOf(Antics, a) < 0) return;
+        if (Asleep) { Asleep = false; QuietSleep = false; }   // quiet hours: he gets up for an antic you asked for
         if (Antic != null) StopAntic(false);
         Antic = a; anticStart = now(); AnticEnds = anticStart.AddSeconds(a == "nap" ? rnd.Next(20, 41) : a == "irish" ? 6.4 : a == "russian" ? 8 : 10);   // dances last as long as their tune
         if (a == "pace") {

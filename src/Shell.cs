@@ -21,6 +21,7 @@ public interface IShell : IDisposable {
     bool OfficeHolds();
     void HoldOffice();
     void BroadcastLeave();
+    bool OfficeQuiet();   // the Department of Quiet Hours (Office No. 7)
     int LeaveMessage { get; }
     void ShowTray(ContextMenuStrip menu, Icon icon, string tip);
     void Scratch(int words);
@@ -77,6 +78,15 @@ public class RealShell : IShell {
     public bool OfficeHolds() { System.Threading.Mutex m; if (System.Threading.Mutex.TryOpenExisting(OfficeMutex, out m)) { m.Dispose(); return true; } return false; }
     public void HoldOffice() { if (office == null) office = new System.Threading.Mutex(false, OfficeMutex); }
     public void BroadcastLeave() { PostMessage((IntPtr)0xFFFF, LeaveMessage, IntPtr.Zero, IntPtr.Zero); }
+    // Quiet Hours protocol v1 (see the catalog's docs/quiet-protocol.md): is the Department of Quiet Hours asking us to keep quiet?
+    // Never keeps a handle and never creates one; any trouble means "not quiet".
+    public bool OfficeQuiet() { return QuietName(@"Local\OfficeOfUselessSoftware.Quiet") || QuietName(@"Local\OfficeOfUselessSoftware.Quiet.Quillington"); }
+    static bool QuietName(string name) {
+        System.Threading.Mutex m = null;
+        try { return System.Threading.Mutex.TryOpenExisting(name, System.Security.AccessControl.MutexRights.Synchronize, out m); }
+        catch (Exception) { return false; }
+        finally { if (m != null) m.Dispose(); }
+    }
     public int LeaveMessage { get { if (leave == 0) leave = RegisterWindowMessage(OfficeLeave); return leave; } }
     public void ShowTray(ContextMenuStrip menu, Icon icon, string tip) {
         if (tray == null) tray = new NotifyIcon();
